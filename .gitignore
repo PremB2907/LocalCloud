@@ -18,3 +18,10 @@ Thumbs.db
 *~
 .idea/
 .vscode/
+.localcloud-data/
+*.db
+*.db-wal
+*.db-shm
+*.key
+build/
+*.egg-info/

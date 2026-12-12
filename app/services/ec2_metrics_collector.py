@@ -1,8 +1,8 @@
 """EC2 instance metrics collector for LocalCloud.
 
-Floci 2.2.0 does not auto-emit EC2 CloudWatch metrics (CPU, network, disk).
+LocalCloud 2.2.0 does not auto-emit EC2 CloudWatch metrics (CPU, network, disk).
 LocalCloud therefore optionally collects those measurements from the
-underlying Docker containers backing Floci EC2 instances and publishes them
+underlying Docker containers backing LocalCloud EC2 instances and publishes them
 through the existing CloudWatch ``PutMetricData`` adapter.
 
 Measurements are host/container readings, not native AWS EC2 metrics. They are
@@ -21,7 +21,7 @@ from app.services.cloudwatch import put_metric_data
 
 
 class Ec2MetricsCollector:
-    """Collects container-level metrics for Floci EC2 instances.
+    """Collects container-level metrics for LocalCloud EC2 instances.
 
     Uses ``docker stats`` (no stream) to read CPU, memory, network, and block
     I/O for each running EC2 container, then publishes the readings to
@@ -93,7 +93,7 @@ class Ec2MetricsCollector:
             return
         try:
             instances = client.describe_instances().get("Reservations", [])
-        except Exception as error:  # Floci unreachable
+        except Exception as error:  # LocalCloud unreachable
             self.last_error = f"describe_instances: {type(error).__name__}"
             return
 

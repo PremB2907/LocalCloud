@@ -7,9 +7,9 @@ PENDING_STATUSES = {"Pending", "InProgress", "Delayed"}
 
 
 def run_shell_command(client, instance_id, script, timeout_seconds=30, poll_interval=0.5, sleep=time.sleep):
-    """Run a shell script inside a Floci EC2 instance through SSM Run Command.
+    """Run a shell script inside a LocalCloud EC2 instance through SSM Run Command.
 
-    Floci executes ``AWS-RunShellScript`` directly inside the instance's Docker
+    LocalCloud executes ``AWS-RunShellScript`` directly inside the instance's Docker
     container, so no SSM agent or Docker socket access is needed here.
     """
     response = client.send_command(

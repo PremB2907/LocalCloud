@@ -64,7 +64,7 @@
   --color-info-bg:      #eff6ff;
   --color-info-border:  #bfdbfe;
 
-  /* Floci status */
+  /* LocalCloud engine status */
   --status-connected:   #16a34a;
   --status-disconnected:#dc2626;
   --status-checking:    #ff9900;

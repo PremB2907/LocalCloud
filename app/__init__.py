@@ -57,7 +57,7 @@ def create_app(test_config=None):
         MAX_CONTENT_LENGTH=11 * 1024 * 1024,
         TRUSTED_HOSTS=["127.0.0.1", "localhost", "::1"],
     )
-    app.extensions["floci_config"] = config
+    app.extensions["localcloud_config"] = config
     app.extensions["aws_clients"] = ClientProvider(config)
     app.extensions["ec2_metrics_collector"] = Ec2MetricsCollector(
         get_ec2_client=lambda: app.extensions["aws_clients"].get("ec2"),

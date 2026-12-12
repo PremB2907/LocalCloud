@@ -2,7 +2,7 @@ class TopicHasSubscriptions(Exception):
     pass
 
 
-# Protocols delivered by LocalCloud itself. The Floci emulator only delivers
+# Protocols delivered by LocalCloud itself. The LocalCloud emulator only delivers
 # to SQS queues, so email subscriptions are handled by LocalCloud's SMTP
 # adapter and must not block publishing.
 LOCAL_CLOUD_PROTOCOLS = {"email", "email-json"}

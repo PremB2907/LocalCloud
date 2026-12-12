@@ -76,7 +76,7 @@ def _body():
 def _safe_queue_url(queue_url):
     try:
         parsed = urlsplit(queue_url or "")
-        cfg = current_app.extensions.get("floci_config")
+        cfg = current_app.extensions.get("localcloud_config")
         expected_port = urlsplit(cfg.endpoint_url).port if cfg else 4566
         return (
             parsed.scheme == "http"
@@ -94,7 +94,7 @@ def _safe_queue_url(queue_url):
 def _safe_topic_arn(topic_arn):
     try:
         arn = topic_arn.split(":", 5)
-        config = current_app.extensions["floci_config"]
+        config = current_app.extensions["localcloud_config"]
         return (
             len(arn) == 6
             and arn[0] == "arn"
@@ -278,7 +278,7 @@ def index():
 
 @console.get("/api/health")
 def health():
-    config = current_app.extensions["floci_config"]
+    config = current_app.extensions["localcloud_config"]
     try:
         with urlopen(f"{config.endpoint_url}/_localcloud/health", timeout=2) as response:
             payload = json.loads(response.read())
@@ -449,7 +449,7 @@ def post_cloudwatch_delete_log_group():
 def post_cloudwatch_metric_data():
     """Publish one CloudWatch metric datum (e.g. per-EC2-instance samples).
 
-    Floci does not auto-emit EC2 metrics, so datapoints only appear once they
+    LocalCloud does not auto-emit EC2 metrics, so datapoints only appear once they
     are published here through the real PutMetricData API.
     """
     payload = _body()
@@ -923,7 +923,7 @@ def post_sns_publish():
     if not _safe_topic_arn(topic_arn) or not isinstance(message, str) or not message or len(message.encode("utf-8")) > 262144:
         return jsonify({"ok": False, "error": {"code": "ValidationError", "message": "Choose a local topic and a non-empty message under 256 KiB."}}), 400
     try:
-        response = sns.publish_to_local_sqs(_client("sns"), topic_arn, message, current_app.extensions["floci_config"].region)
+        response = sns.publish_to_local_sqs(_client("sns"), topic_arn, message, current_app.extensions["localcloud_config"].region)
         message_id = response.get("MessageId")
         deliveries = _deliver_local_emails(topic_arn, "LocalCloud SNS notification", message)
         _record_operation("Publish", topic_arn.rsplit(":", 1)[-1], "Succeeded")
@@ -1087,7 +1087,7 @@ def post_http_api_route():
     if not isinstance(function_name, str) or not FUNCTION_NAME_PATTERN.fullmatch(function_name):
         return jsonify({"ok": False, "error": {"code": "ValidationError", "message": "Enter a valid Lambda function name."}}), 400
     try:
-        region = current_app.extensions["floci_config"].region
+        region = current_app.extensions["localcloud_config"].region
         route = api_gateway.create_http_lambda_route(
             _client("apigatewayv2"),
             _client("lambda"),
@@ -1151,7 +1151,7 @@ def post_http_api_invoke():
         return jsonify({"ok": False, "error": {"code": "ValidationError", "message": "Unsupported HTTP method."}}), 400
     if not isinstance(path, str) or not path.startswith("/") or "?" in path or "#" in path:
         return jsonify({"ok": False, "error": {"code": "ValidationError", "message": "Path must start with / and cannot contain a query string or fragment."}}), 400
-    config = current_app.extensions["floci_config"]
+    config = current_app.extensions["localcloud_config"]
     endpoint = config.endpoint_url.rstrip("/")
     invoke_path = quote(path.lstrip("/"), safe="/{}-._~")
     invoke_url = f"{endpoint}/execute-api/{quote(api_id, safe='')}/$default/{invoke_path}"
@@ -1498,4 +1498,102 @@ def post_lambda_delete():
         return jsonify({"ok": True, "http_status": response["ResponseMetadata"]["HTTPStatusCode"]})
     except (ClientError, BotoCoreError) as error:
         _record_operation("DeleteFunction", name, "Failed")
+        return _operation_error(error)
+
+
+# ---------------------------------------------------------------------------
+# Native 2.0 Service Endpoints (IAM, KMS, Secrets Manager, VPC, EBS, EventBridge)
+# ---------------------------------------------------------------------------
+
+
+@console.get("/api/native/compatibility")
+def get_native_compatibility():
+    config = current_app.extensions["localcloud_config"]
+    try:
+        with urlopen(f"{config.endpoint_url}/_localcloud/compatibility", timeout=2) as response:
+            return jsonify({"ok": True, "compatibility": json.loads(response.read())})
+    except (OSError, URLError, ValueError) as error:
+        return jsonify({"ok": False, "error": {"code": type(error).__name__, "message": "Compatibility endpoint unreachable."}}), 503
+
+
+@console.get("/api/native/iam")
+def get_native_iam():
+    try:
+        iam_client = _client("iam")
+        users = iam_client.list_users().get("Users", [])
+        roles = iam_client.list_roles().get("Roles", [])
+        return jsonify({
+            "ok": True,
+            "users": [{"user_name": u["UserName"], "arn": u["Arn"]} for u in users],
+            "roles": [{"role_name": r["RoleName"], "arn": r["Arn"]} for r in roles],
+        })
+    except (ClientError, BotoCoreError) as error:
+        return _operation_error(error)
+
+
+@console.get("/api/native/kms")
+def get_native_kms():
+    try:
+        keys = _client("kms").list_keys().get("Keys", [])
+        return jsonify({"ok": True, "keys": [{"key_id": k["KeyId"], "arn": k["KeyArn"]} for k in keys]})
+    except (ClientError, BotoCoreError) as error:
+        return _operation_error(error)
+
+
+@console.get("/api/native/secretsmanager")
+def get_native_secrets():
+    try:
+        secrets_list = _client("secretsmanager").list_secrets().get("SecretList", [])
+        return jsonify({
+            "ok": True,
+            "secrets": [{"name": s["Name"], "arn": s["ARN"], "description": s.get("Description", "")} for s in secrets_list],
+        })
+    except (ClientError, BotoCoreError) as error:
+        return _operation_error(error)
+
+
+@console.get("/api/native/vpc")
+def get_native_vpc():
+    try:
+        ec2_client = _client("ec2")
+        vpcs = ec2_client.describe_vpcs().get("Vpcs", [])
+        subnets = ec2_client.describe_subnets().get("Subnets", [])
+        sgs = ec2_client.describe_security_groups().get("SecurityGroups", [])
+        return jsonify({
+            "ok": True,
+            "vpcs": [{"vpc_id": v["VpcId"], "cidr": v["CidrBlock"], "state": v["State"]} for v in vpcs],
+            "subnets": [{"subnet_id": s["SubnetId"], "vpc_id": s["VpcId"], "cidr": s["CidrBlock"], "az": s["AvailabilityZone"]} for s in subnets],
+            "security_groups": [{"group_id": g["GroupId"], "name": g["GroupName"], "vpc_id": g["VpcId"]} for g in sgs],
+        })
+    except (ClientError, BotoCoreError) as error:
+        return _operation_error(error)
+
+
+@console.get("/api/native/ebs")
+def get_native_ebs():
+    try:
+        ec2_client = _client("ec2")
+        vols = ec2_client.describe_volumes().get("Volumes", [])
+        snaps = ec2_client.describe_snapshots().get("Snapshots", [])
+        return jsonify({
+            "ok": True,
+            "volumes": [{"volume_id": v["VolumeId"], "size": v["Size"], "state": v["State"], "az": v["AvailabilityZone"]} for v in vols],
+            "snapshots": [{"snapshot_id": s["SnapshotId"], "volume_id": s["VolumeId"], "state": s["State"], "size": s["VolumeSize"]} for s in snaps],
+        })
+    except (ClientError, BotoCoreError) as error:
+        return _operation_error(error)
+
+
+@console.get("/api/native/events")
+def get_native_events():
+    try:
+        eb_client = _client("events")
+        buses = eb_client.list_event_buses().get("EventBuses", [])
+        rules = eb_client.list_rules().get("Rules", [])
+        return jsonify({
+            "ok": True,
+            "buses": [{"name": b["Name"], "arn": b["Arn"]} for b in buses],
+            "rules": [{"name": r["Name"], "state": r["State"], "arn": r["Arn"]} for r in rules],
+        })
+    except (ClientError, BotoCoreError) as error:
         return _operation_error(error)
