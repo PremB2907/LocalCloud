@@ -221,15 +221,50 @@
         <svg aria-hidden="true"><use href="#icon-menu"/></svg>
       </button>
 
-      <!-- Breadcrumb -->
-      <nav class="topbar-breadcrumb" aria-label="Breadcrumb">
-        <span class="breadcrumb-root">LocalCloud</span>
-        <span class="breadcrumb-sep" aria-hidden="true">›</span>
-        <span class="breadcrumb-current" id="breadcrumb-current">Overview</span>
-      </nav>
+      <!-- Breadcrumb + AWS-style Services Launcher -->
+      <div class="topbar-left">
+        <div class="aws-services-wrap">
+          <button id="services-launcher-btn" class="aws-services-btn" type="button" aria-expanded="false" aria-haspopup="true">
+            <svg width="16" height="16" aria-hidden="true"><use href="#icon-overview"/></svg>
+            <span>Services</span>
+          </button>
+          <div id="services-launcher-menu" class="aws-services-menu" hidden>
+            <div class="aws-services-grid">
+              <div>
+                <div class="aws-svc-cat">Compute</div>
+                <a href="#ec2" data-view="ec2">EC2 Instances</a>
+                <a href="#lambda" data-view="lambda">Lambda</a>
+              </div>
+              <div>
+                <div class="aws-svc-cat">Storage &amp; Database</div>
+                <a href="#s3" data-view="s3">S3</a>
+                <a href="#dynamodb" data-view="dynamodb">DynamoDB</a>
+              </div>
+              <div>
+                <div class="aws-svc-cat">App Integration</div>
+                <a href="#sqs" data-view="sqs">SQS</a>
+                <a href="#sns" data-view="sns">SNS</a>
+                <a href="#api_gateway" data-view="api_gateway">API Gateway</a>
+              </div>
+              <div>
+                <div class="aws-svc-cat">Management</div>
+                <a href="#cloudwatch" data-view="cloudwatch">CloudWatch</a>
+                <a href="#overview" data-view="overview">Console Home</a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <nav class="topbar-breadcrumb" aria-label="Breadcrumb">
+          <span class="breadcrumb-root">LocalCloud</span>
+          <span class="breadcrumb-sep" aria-hidden="true">›</span>
+          <span class="breadcrumb-current" id="breadcrumb-current">Overview</span>
+        </nav>
+      </div>
 
       <!-- Right-side actions -->
       <div class="topbar-actions">
+        <span class="aws-ctx-pill" title="Active Local Region">us-east-1</span>
+        <span class="aws-ctx-pill" title="Local Account ID">000000000000</span>
 
         <!-- Search / command palette trigger -->
         <button
@@ -379,5 +414,26 @@
 </div>
 
 <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var btn = document.getElementById("services-launcher-btn");
+    var menu = document.getElementById("services-launcher-menu");
+    if (!btn || !menu) return;
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var open = !menu.hidden;
+      menu.hidden = open;
+      btn.setAttribute("aria-expanded", String(!open));
+    });
+    menu.addEventListener("click", function () {
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    });
+    document.addEventListener("click", function () {
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    });
+  });
+</script>
 </body>
 </html>
