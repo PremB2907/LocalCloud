@@ -100,7 +100,7 @@ def put_metric_data(client, namespace, metric_name, value, unit, dimensions,
     """Publish a single CloudWatch metric datum.
 
     ``dimensions`` is a list of ``{"name": ..., "value": ...}`` dicts, e.g.
-    ``[{"name": "InstanceId", "value": "i-..."}]``. Floci stores the datum and
+    ``[{"name": "InstanceId", "value": "i-..."}]``. LocalCloud stores the datum and
     auto-synthesizes SampleCount/Sum/Min/Max from the scalar value; the
     timestamp defaults to now when omitted.
     """

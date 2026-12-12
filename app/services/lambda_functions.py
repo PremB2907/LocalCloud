@@ -6,7 +6,7 @@ from io import BytesIO
 from app.services.common import isoformat
 
 
-# Runtimes commonly supported by Floci's Docker-based Lambda executor.
+# Runtimes commonly supported by LocalCloud's Docker-based Lambda executor.
 SUPPORTED_RUNTIMES = (
     "python3.12",
     "python3.11",

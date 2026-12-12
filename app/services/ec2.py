@@ -9,9 +9,9 @@ from app.services.common import isoformat
 SSH_USER = "root"
 SSH_HOST = "127.0.0.1"
 
-# Installs and starts OpenSSH inside the instance container. Floci injects the
+# Installs and starts OpenSSH inside the instance container. LocalCloud injects the
 # key pair before running user data, but the Docker-library base images ship
-# without sshd, so Floci's own sshd start attempt is a no-op until this runs.
+# without sshd, so LocalCloud's own sshd start attempt is a no-op until this runs.
 INSTALL_SSH_USER_DATA = """#!/bin/sh
 if ! command -v sshd >/dev/null 2>&1 && [ ! -x /usr/sbin/sshd ]; then
   if command -v apt-get >/dev/null 2>&1; then
@@ -76,7 +76,7 @@ def describe_instance(client, instance_id):
 def run_instances(client, image_id, instance_type, name=None, count=1, key_name=None, install_ssh=False):
     """Launch one or more Docker-backed EC2 instances.
 
-    Floci maps AMI IDs to Docker images from its image catalog. Each instance
+    LocalCloud maps AMI IDs to Docker images from its image catalog. Each instance
     becomes a real Docker container. A Name tag is applied when provided.
     """
     params = {
@@ -176,9 +176,9 @@ _PORT_PATTERN = re.compile(r":(\d+)\s*$")
 
 
 def find_ssh_endpoint(instance_id, runner=subprocess.run):
-    """Best-effort lookup of the Floci instance container and its SSH host port.
+    """Best-effort lookup of the LocalCloud instance container and its SSH host port.
 
-    Floci does not expose the SSH host port through DescribeInstances, so this
+    LocalCloud does not expose the SSH host port through DescribeInstances, so this
     asks the local Docker CLI. It returns ``None`` values when Docker is absent
     or needs elevated permissions.
     """
@@ -188,8 +188,8 @@ def find_ssh_endpoint(instance_id, runner=subprocess.run):
     try:
         listed = runner(
             ["docker", "ps", "-a",
-             "--filter", "label=io.floci.service=ec2",
-             "--filter", f"label=io.floci.resource-id={instance_id}",
+             "--filter", "label=localcloud.owned=true",
+             "--filter", f"label=localcloud.instance_id={instance_id}",
              "--format", "{{.Names}}"],
             capture_output=True, text=True, timeout=3, check=False,
         )

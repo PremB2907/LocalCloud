@@ -43,7 +43,7 @@ def create_app(test_config=None):
     config = AppConfig.from_env()
     overrides = test_config or {}
     config_values = {
-        "endpoint_url": overrides.get("FLOCI_ENDPOINT_URL", config.endpoint_url),
+        "endpoint_url": overrides.get("LOCALCLOUD_ENDPOINT_URL", overrides.get("endpoint_url", config.endpoint_url)),
         "region": overrides.get("AWS_REGION", config.region),
         "access_key_id": overrides.get("AWS_ACCESS_KEY_ID", config.access_key_id),
         "secret_access_key": overrides.get("AWS_SECRET_ACCESS_KEY", config.secret_access_key),
@@ -57,7 +57,7 @@ def create_app(test_config=None):
         MAX_CONTENT_LENGTH=11 * 1024 * 1024,
         TRUSTED_HOSTS=["127.0.0.1", "localhost", "::1"],
     )
-    app.extensions["floci_config"] = config
+    app.extensions["localcloud_config"] = config
     app.extensions["aws_clients"] = ClientProvider(config)
     app.extensions["ec2_metrics_collector"] = Ec2MetricsCollector(
         get_ec2_client=lambda: app.extensions["aws_clients"].get("ec2"),

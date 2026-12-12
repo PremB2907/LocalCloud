@@ -14,6 +14,11 @@ SERVICE_CLIENTS = {
     "logs": "logs",
     "apigateway": "apigateway",
     "apigatewayv2": "apigatewayv2",
+    "sts": "sts",
+    "iam": "iam",
+    "kms": "kms",
+    "secretsmanager": "secretsmanager",
+    "events": "events",
 }
 
 

@@ -13,7 +13,7 @@ class AppConfig:
     @classmethod
     def from_env(cls, overrides=None):
         values = {
-            "endpoint_url": os.environ.get("FLOCI_ENDPOINT_URL", cls.endpoint_url),
+            "endpoint_url": os.environ.get("LOCALCLOUD_ENDPOINT_URL", cls.endpoint_url),
             "region": os.environ.get("AWS_REGION", cls.region),
             "access_key_id": os.environ.get("AWS_ACCESS_KEY_ID", cls.access_key_id),
             "secret_access_key": os.environ.get("AWS_SECRET_ACCESS_KEY", cls.secret_access_key),
@@ -34,6 +34,6 @@ class AppConfig:
             or endpoint.query
             or endpoint.fragment
         ):
-            raise ValueError("FLOCI_ENDPOINT_URL must be an HTTP loopback URL")
+            raise ValueError("LOCALCLOUD_ENDPOINT_URL must be an HTTP loopback URL")
         if not self.region or not self.access_key_id or not self.secret_access_key:
             raise ValueError("Local region and emulator credentials must be non-empty")

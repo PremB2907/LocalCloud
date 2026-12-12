@@ -1,37 +1,34 @@
 /* ============================================================
-   LocalCloud Console — Premium Design System
-   Dark-first, AWS-console-inspired, accessible, responsive
+   LocalCloud 2.0 Console — AWS Cloudscape Design System
+   Authentic AWS-inspired navy, white, orange, and blue palette
    ============================================================ */
 
-/* ---------- Google Font ---------- */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap");
-
-/* ---------- Design Tokens — Light Theme (AWS-inspired) ---------- */
+/* ---------- Design Tokens — Light Theme (AWS Cloudscape) ---------- */
 :root {
   color-scheme: light dark;
 
-  /* Brand — AWS navy and orange */
-  --brand-navy:     #08263e;
-  --brand-navy-2:   #0f3d63;
-  --brand-orange:   #ff9900;
-  --brand-orange-hover: #e8871c;
-  --brand-blue:     #0066c0;
+  /* Brand — AWS Cloudscape Navy, Orange, and Blue */
+  --brand-navy:     #0f141a;
+  --brand-navy-2:   #161d26;
+  --brand-orange:   #ec7211;
+  --brand-orange-hover: #dd6b10;
+  --brand-blue:     #0972d3;
 
   /* Backgrounds */
-  --bg-base:        #f6f8fb;
+  --bg-base:        #f2f3f3;
   --bg-surface:     #ffffff;
-  --bg-elevated:    #f7f9fc;
-  --bg-sidebar:     #08263e;
-  --bg-sidebar-hover: rgba(255,255,255,0.06);
-  --bg-sidebar-active: rgba(255,255,255,0.10);
-  --bg-topbar:      #f8f9fa;
+  --bg-elevated:    #fafafa;
+  --bg-sidebar:     #0f141a;
+  --bg-sidebar-hover: rgba(255,255,255,0.08);
+  --bg-sidebar-active: rgba(9,114,211,0.22);
+  --bg-topbar:      #0f141a;
   --bg-input:       #ffffff;
-  --bg-table-head:  #f4f6f8;
-  --bg-table-row-hover: #f0f4f9;
-  --bg-code:        #f3f4f6;
-  --bg-badge:       #e8edf3;
-  --bg-overlay:     rgba(10,20,36,0.55);
-  --bg-skeleton:    linear-gradient(90deg,#e8eaed 25%,#f3f4f6 50%,#e8eaed 75%);
+  --bg-table-head:  #fafafa;
+  --bg-table-row-hover: #f2f8fd;
+  --bg-code:        #f2f3f3;
+  --bg-badge:       #eaeded;
+  --bg-overlay:     rgba(15,20,26,0.65);
+  --bg-skeleton:    linear-gradient(90deg,#e9ebed 25%,#f4f6f7 50%,#e9ebed 75%);
 
   /* Text */
   --text-primary:   #0d1117;
@@ -67,7 +64,7 @@
   --color-info-bg:      #eff6ff;
   --color-info-border:  #bfdbfe;
 
-  /* Floci status */
+  /* LocalCloud engine status */
   --status-connected:   #16a34a;
   --status-disconnected:#dc2626;
   --status-checking:    #ff9900;

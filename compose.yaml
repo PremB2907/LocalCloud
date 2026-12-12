@@ -1,11 +1,29 @@
 services:
-  floci:
-    image: floci/floci:2.2.0@sha256:e97cd0c1dc2aa14e7697fb5ef5018404c4d6345169dbd276315f0bed2c7b0520
+  localcloud:
+    build: .
     ports:
       - "127.0.0.1:4566:4566"
+      - "127.0.0.1:5000:5000"
     volumes:
-      # Required for Floci EC2 (Docker-backed instances) and Lambda (container execution).
-      # Linux / WSL2 backend:
-      - /var/run/docker.sock:/var/run/docker.sock
-      # Docker Desktop on Windows/macOS also exposes /var/run/docker.sock to Linux
-      # containers, so no extra mapping is needed there.
+      - localcloud-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4566/_localcloud/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  console:
+    build: .
+    command: ["python", "run.py"]
+    environment:
+      - LOCALCLOUD_ENDPOINT_URL=http://127.0.0.1:4566
+      - HOST=0.0.0.0
+    network_mode: "service:localcloud"
+    restart: unless-stopped
+    depends_on:
+      localcloud:
+        condition: service_healthy
+
+volumes:
+  localcloud-data:

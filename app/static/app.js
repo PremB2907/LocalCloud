@@ -594,8 +594,8 @@ function updateConnection(health) {
   connPill.classList.remove("is-checking", "is-connected", "is-disconnected");
   if (health.connected) {
     connPill.classList.add("is-connected");
-    connText.textContent = `Floci ${health.version || "connected"}`;
-    sidebarVer.textContent = `Floci ${health.version || ""} · ${health.region || "local"}`;
+    connText.textContent = `LocalCloud ${health.version || "connected"}`;
+    sidebarVer.textContent = `LocalCloud ${health.version || ""} · ${health.region || "local"}`;
   } else {
     connPill.classList.add("is-disconnected");
     connText.textContent = "Disconnected";
@@ -645,7 +645,7 @@ async function renderOverview() {
       <div class="skeleton-grid">
         ${Array(8).fill('<div class="skeleton-card"></div>').join("")}
       </div>
-      <span>Loading live Floci inventory…</span>
+      <span>Loading live LocalCloud inventory…</span>
     </div>`;
 
   const [healthResult, catalogResult, operationResult] = await Promise.allSettled([
@@ -670,7 +670,7 @@ async function renderOverview() {
   const health = healthResult.status === "fulfilled" ? healthResult.value : {};
   const banner = el("div", { class: `health-banner${connected ? "" : " is-down"}`, "aria-live": "polite" },
     el("div", { class: "health-banner-content" },
-      el("div", { class: "health-banner-title" }, connected ? "Floci endpoint reachable" : "Floci endpoint unavailable"),
+      el("div", { class: "health-banner-title" }, connected ? "LocalCloud endpoint reachable" : "LocalCloud endpoint unavailable"),
       el("div", { class: "health-banner-detail" },
         connected
           ? "Connected to the configured local emulator. All inventory counts are live."
@@ -715,7 +715,7 @@ async function renderOverview() {
       ),
       el("div", { class: "service-card-name" }, svc.name),
       el("div", { class: "service-count-label" },
-        count === null ? "Inventory unavailable" : `resource${count !== 1 ? "s" : ""} in Floci`
+        count === null ? "Inventory unavailable" : `resource${count !== 1 ? "s" : ""} in LocalCloud`
       )
     );
     grid.appendChild(card);
@@ -829,7 +829,7 @@ function serviceControls(key, data) {
       `${b.console_owned ? `<button class="danger-button" data-action="delete-bucket" data-bucket="${escapeHtml(b.name)}">Delete empty bucket</button>` : ""}</div></div>`
     ).join("");
     return `
-      ${panel("Create Bucket", "Live Floci operation",
+      ${panel("Create Bucket", "Live LocalCloud operation",
         `<form class="action-form" data-action="create-bucket">
           <label>Bucket name<input name="name" required minlength="3" maxlength="63" pattern="[a-z0-9][a-z0-9.\\-]{1,61}[a-z0-9]" placeholder="localcloud-demo-bucket" autocomplete="off"></label>
           <button class="primary-button" type="submit">Create bucket</button>
@@ -897,7 +897,7 @@ function serviceControls(key, data) {
       `${q.console_owned ? `<button class="danger-button" data-action="delete-queue" data-queue="${escapeHtml(q.url)}" data-queue-name="${escapeHtml(q.name)}">Delete</button>` : ""}</div></div>`
     ).join("");
     return `
-      ${panel("Create Standard Queue", "Live Floci operation",
+      ${panel("Create Standard Queue", "Live LocalCloud operation",
         `<form class="action-form" data-action="create-queue">
           <label>Queue name<input name="name" required maxlength="80" pattern="[A-Za-z0-9_\\-]+" placeholder="localcloud-demo-queue" autocomplete="off"></label>
           <button class="primary-button" type="submit">Create queue</button>
@@ -929,14 +929,14 @@ function serviceControls(key, data) {
       `${t.console_owned ? `<button class="danger-button" data-action="delete-topic" data-topic="${escapeHtml(t.arn)}" data-topic-name="${escapeHtml(t.name)}">Delete</button>` : ""}</div></div>`
     ).join("");
     return `
-      ${panel("Create Topic", "Live Floci operation",
+      ${panel("Create Topic", "Live LocalCloud operation",
         `<form class="action-form" data-action="create-topic">
           <label>Topic name<input name="name" required maxlength="256" pattern="[A-Za-z0-9_\\-]+" placeholder="localcloud-demo-topic" autocomplete="off"></label>
           <button class="primary-button" type="submit">Create topic</button>
         </form>`
       )}
       ${panel("Publish Message", "Delivers to local SQS subscriptions",
-        `<div class="warn-band safety-note">Publishing is allowed only when every subscription targets a local SQS queue in this Floci account and region. Email, HTTP, Lambda, and other endpoints are blocked.</div>
+        `<div class="warn-band safety-note">Publishing is allowed only when every subscription targets a local SQS queue in this LocalCloud account and region. Email, HTTP, Lambda, and other endpoints are blocked.</div>
         <form class="action-form" data-action="publish-message">
           <label>Topic<select name="topic_arn" required ${data.topics.length ? "" : "disabled"}>${opts}</select></label>
           <label>Message<textarea name="message" required maxlength="262144" rows="3" placeholder="Local test message"></textarea></label>
@@ -944,7 +944,7 @@ function serviceControls(key, data) {
         </form>`
       )}
       ${panel("Create Subscription", "Subscribe an endpoint to a topic",
-        `<div class="warn-band safety-note">Floci does not send SNS email confirmation messages. An email subscription is only recorded locally; use a local SQS subscription to demonstrate message delivery. Real email confirmation requires AWS SNS.</div>
+        `<div class="warn-band safety-note">LocalCloud does not send SNS email confirmation messages. An email subscription is only recorded locally; use a local SQS subscription to demonstrate message delivery. Real email confirmation requires AWS SNS.</div>
         <form class="action-form" data-action="subscribe-topic">
           <label>Topic<select name="topic_arn" required ${data.topics.length ? "" : "disabled"}>${opts}</select></label>
           <label>Protocol<select name="protocol" required>
@@ -957,7 +957,7 @@ function serviceControls(key, data) {
             <option value="lambda">lambda</option>
           </select></label>
           <label>Endpoint<input name="endpoint" required placeholder="user@example.com or local SQS ARN" autocomplete="off"></label>
-          <span class="form-note">For a working local delivery demo, choose SQS and use the ARN shown in SQS &gt; Attributes. Other protocols do not deliver messages through Floci.</span>
+          <span class="form-note">For a working local delivery demo, choose SQS and use the ARN shown in SQS &gt; Attributes. Other protocols do not deliver messages through LocalCloud.</span>
           <button class="primary-button" type="submit" ${data.topics.length ? "" : "disabled"}>Subscribe</button>
         </form>`
       )}
@@ -986,7 +986,7 @@ function serviceControls(key, data) {
       ${panel("Create REST API", "Does not deploy or expose a public stage",
         `<form class="action-form" data-action="create-rest-api">
           <label>API name<input name="name" required maxlength="128" placeholder="localcloud-demo-api" autocomplete="off"></label>
-          <span class="form-note">Creation registers the API in Floci only. No stage is deployed.</span>
+          <span class="form-note">Creation registers the API in LocalCloud only. No stage is deployed.</span>
           <button class="primary-button" type="submit">Create REST API</button>
         </form>`
       )}
@@ -1062,7 +1062,7 @@ function serviceControls(key, data) {
           <button class="primary-button" type="submit" ${ownedGroups.length ? "" : "disabled"}>Put log event</button>
         </form>`
       )}
-      ${panel("EC2 Instance Monitoring", "Publish and view real CloudWatch metrics for a running instance. Floci does not auto-emit EC2 metrics, so datapoints appear only after they are published through the PutMetricData form below.",
+      ${panel("EC2 Instance Monitoring", "Publish and view real CloudWatch metrics for a running instance. LocalCloud does not auto-emit EC2 metrics, so datapoints appear only after they are published through the PutMetricData form below.",
         `<div class="cw-monitoring">
           <div class="action-form">
             <label>Instance<select id="cw-instance-select" name="instance_id" required><option value="">Loading instances…</option></select></label>
@@ -1080,7 +1080,7 @@ function serviceControls(key, data) {
           <div id="cw-graph-output" class="cw-graph-output"></div>
         </div>`
       )}
-      ${panel("Publish metric datum", "Publish a real datapoint to CloudWatch Metrics for the selected instance (PutMetricData). This is how data appears in the graph above; Floci does not auto-emit EC2 metrics.",
+      ${panel("Publish metric datum", "Publish a real datapoint to CloudWatch Metrics for the selected instance (PutMetricData). This is how data appears in the graph above; LocalCloud does not auto-emit EC2 metrics.",
         `<form class="action-form" data-action="publish-metric-datum">
           <label>Namespace<input name="namespace" value="AWS/EC2" autocomplete="off"></label>
           <label>Metric name<input name="metric_name" value="CPUUtilization" autocomplete="off"></label>
@@ -1137,7 +1137,7 @@ function serviceControls(key, data) {
         </form>`
       )}
       ${keyRows ? `<section class="panel"><div class="panel-heading"><h3>Key Pair Actions</h3><span class="panel-meta">Delete (session-owned only)</span></div><div class="action-list">${keyRows}</div></section>` : ""}
-      ${panel("Launch Instance", "Floci launches a Docker container per instance",
+      ${panel("Launch Instance", "LocalCloud launches a Docker container per instance",
         `<form class="action-form" data-action="run-instances">
           <label>AMI<select name="image_id" required>${amiOptions}</select></label>
           <label>Instance type<select name="instance_type" required>${typeOptions}</select></label>
@@ -1151,7 +1151,7 @@ function serviceControls(key, data) {
       ${data.instances.length
         ? `<section class="panel"><div class="panel-heading"><h3>Instance Actions</h3><span class="panel-meta">Connect · Start · Stop · Reboot · Terminate (session-owned only)</span></div><div class="action-list">${instanceRows}</div></section>`
         : ""}
-      ${panel("EC2 Metrics Collector", "Collect container-level metrics (CPU, memory, network, disk) from running Floci EC2 instances and publish them to CloudWatch Metrics under namespace LocalCloud/EC2 with an InstanceId dimension. These are host/container measurements, not native AWS EC2 metrics. Requires host Docker access (docker stats).",
+      ${panel("EC2 Metrics Collector", "Collect container-level metrics (CPU, memory, network, disk) from running LocalCloud EC2 instances and publish them to CloudWatch Metrics under namespace LocalCloud/EC2 with an InstanceId dimension. These are host/container measurements, not native AWS EC2 metrics. Requires host Docker access (docker stats).",
         '<div class="action-form">' +
         '<label>Interval (s)<select name="interval_seconds"><option value="10">10</option><option value="30">30</option><option value="60" selected>60</option><option value="120">120</option><option value="300">300</option></select></label>' +
         '<label>Max instances<select name="max_instances"><option value="1">1</option><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></label>' +
@@ -1222,7 +1222,7 @@ function renderService(key, response) {
     ),
     svc.docs
       ? el("a", { class: "panel-meta doc-link", href: svc.docs, target: "_blank", rel: "noreferrer noopener" },
-          svgIcon("icon-external", ""), " Floci 2.2.0 docs"
+          svgIcon("icon-external", ""), " LocalCloud 2.0 Compatibility"
         )
       : null
   );
@@ -1546,7 +1546,7 @@ async function handleFormSubmit(event) {
       } else {
         showDetail("Retrieved Item", [], [["pk","Partition key"],["value","Value"]]);
       }
-      toast(result.item ? "Item retrieved from Floci." : "No item matched that partition key.");
+      toast(result.item ? "Item retrieved from LocalCloud." : "No item matched that partition key.");
       if (submitBtn && !wasDisabled) submitBtn.disabled = false;
       return;
     } else if (action === "create-queue") {
@@ -1695,7 +1695,7 @@ async function handleFormSubmit(event) {
     }
 
     if (action === "subscribe-topic" && ["email", "email-json"].includes(values.protocol)) {
-      toast("Subscription recorded in Floci; no confirmation email was sent.");
+      toast("Subscription recorded in LocalCloud; no confirmation email was sent.");
     } else {
       toast(`${actionLabel(action)} succeeded.`);
     }
@@ -2025,18 +2025,18 @@ function renderSshPanel(info) {
     ));
   }
   panelEl.appendChild(el("p", { class: "connect-note" },
-    "Floci publishes the instance's SSH port (container port 22) on the Docker host. Connect as root with the private key downloaded when the key pair was created."
+    "LocalCloud publishes the instance's SSH port (container port 22) on the Docker host. Connect as root with the private key downloaded when the key pair was created."
   ));
   panelEl.appendChild(commandRow("1. Restrict key permissions", `chmod 400 ${keyFile}`));
   panelEl.appendChild(commandRow("2. Connect", ssh.command));
   if (!ssh.port) {
-    const container = ssh.container || `$(docker ps -q --filter label=io.floci.resource-id=${info.instance.id})`;
+    const container = ssh.container || `$(docker ps -q --filter label=localcloud.instance_id=${info.instance.id})`;
     panelEl.appendChild(el("div", { class: "info-band" },
       "The dashboard could not read the SSH host port from Docker (Docker CLI missing or needs sudo). Find it with the command below, then replace <ssh-port>."
     ));
     panelEl.appendChild(commandRow("Find the SSH port", `sudo docker port ${container} 22`));
   }
-  const execTarget = ssh.container || `$(sudo docker ps -q --filter label=io.floci.resource-id=${info.instance.id})`;
+  const execTarget = ssh.container || `$(docker ps -q --filter label=localcloud.instance_id=${info.instance.id})`;
   panelEl.appendChild(commandRow("Alternative: shell via Docker", `sudo docker exec -it ${execTarget} /bin/sh`));
   panelEl.appendChild(el("p", { class: "connect-note" },
     "OpenSSH is installed by user data at launch; on a fresh instance it can take a minute before sshd accepts connections."

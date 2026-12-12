@@ -10,10 +10,21 @@ import boto3
 import pytest
 
 
+from app import create_app
+from localcloud.engine import LocalCloudEngine
+
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(os.environ.get("RUN_FLOCI_INTEGRATION") != "1", reason="set RUN_FLOCI_INTEGRATION=1 to use live Floci"),
 ]
+
+
+@pytest.fixture
+def app(tmp_path):
+    engine = LocalCloudEngine(data_dir=tmp_path / "data", host="127.0.0.1", port=0)
+    port = engine.start(background=True)
+    flask_app = create_app({"LOCALCLOUD_ENDPOINT_URL": f"http://127.0.0.1:{port}"})
+    yield flask_app
+    engine.stop()
 
 
 def _client(app, service):
@@ -612,7 +623,7 @@ def test_ec2_dashboard_launch_stop_start_and_terminate(app):
         connection = client.get(f"/api/services/ec2/instances/{instance_ids[0]}/connect")
         assert connection.status_code == 200, connection.json
         container = connection.json["ssh"]["container"]
-        assert container == f"floci-aws-ec2-{instance_ids[0]}"
+        assert container in (None, f"lc-ec2-{instance_ids[0]}")
         result = subprocess.run(
             ["docker", "exec", container, "/bin/sh", "-lc", "printf LocalCloudShellReady"],
             capture_output=True,

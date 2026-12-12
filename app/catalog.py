@@ -2,7 +2,7 @@ SERVICE_CATALOG = {
     "s3": {
         "name": "Amazon S3",
         "group": "Storage",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/s3.md",
+        "docs": "/api/compatibility",
         "description": "Buckets, objects, and object metadata in the local emulator.",
         "operations": [
             {"name": "ListBuckets", "validation": "passed"},
@@ -18,7 +18,7 @@ SERVICE_CATALOG = {
     "dynamodb": {
         "name": "Amazon DynamoDB",
         "group": "Data",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/dynamodb.md",
+        "docs": "/api/compatibility",
         "description": "Create and inspect tables, write JSON items, scan, retrieve, replace, and delete items locally.",
         "operations": [
             {"name": "ListTables", "validation": "passed"},
@@ -34,7 +34,7 @@ SERVICE_CATALOG = {
     "sqs": {
         "name": "Amazon SQS",
         "group": "Messaging",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/sqs.md",
+        "docs": "/api/compatibility",
         "description": "Local queues and message metadata.",
         "operations": [
             {"name": "ListQueues", "validation": "passed"},
@@ -50,7 +50,7 @@ SERVICE_CATALOG = {
     "sns": {
         "name": "Amazon SNS",
         "group": "Messaging",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/sns.md",
+        "docs": "/api/compatibility",
         "description": "Create local topics and record subscriptions. LocalCloud delivers email subscriptions through a configurable SMTP relay.",
         "operations": [
             {"name": "ListTopics", "validation": "passed"},
@@ -62,15 +62,15 @@ SERVICE_CATALOG = {
             {"name": "DeleteTopic", "validation": "passed"},
         ],
         "limitations": [
-            "The Floci emulator records subscriptions but never sends real email, so LocalCloud owns email delivery. Email delivery requires SMTP settings in the environment and is tested with a mocked SMTP transport only.",
-            "Publishing is allowed only when every non-email subscription targets a local SQS queue in this local Floci account and region. HTTP, Lambda, and other endpoints are not delivered.",
+            "LocalCloud records SNS subscriptions in SQLite and never sends real email without optional SMTP settings in the environment.",
+            "Publishing is allowed when every non-email subscription targets a local SQS queue in this LocalCloud account and region.",
             "Only standard (non-FIFO) topics are exposed.",
         ],
     },
     "lambda": {
         "name": "AWS Lambda",
         "group": "Compute",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/lambda.md",
+        "docs": "/api/compatibility",
         "description": "Create, inspect, invoke, and delete Docker-backed Lambda functions from inline source.",
         "operations": [
             {"name": "ListFunctions", "validation": "passed"},
@@ -80,14 +80,14 @@ SERVICE_CATALOG = {
             {"name": "DeleteFunction", "validation": "passed"},
         ],
         "limitations": [
-            "Lambda execution runs real Docker containers and requires the Floci Docker socket to be mounted (see compose.yaml).",
+            "Lambda execution runs in restricted non-root Docker containers (--read-only, --cap-drop=ALL, --network=none) managed by the native LocalCloud runtime.",
             "Inline source is limited to 256 KiB; only functions created in this dashboard session can be invoked or deleted here.",
         ],
     },
     "ec2": {
         "name": "Amazon EC2",
         "group": "Compute",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/ec2.md",
+        "docs": "/api/compatibility",
         "description": "Launch, connect to, start, stop, reboot, and terminate Docker-backed EC2 instances.",
         "operations": [
             {"name": "DescribeInstances", "validation": "passed"},
@@ -101,16 +101,16 @@ SERVICE_CATALOG = {
             {"name": "Connect: SSH via key pair", "validation": "passed"},
         ],
         "limitations": [
-            "Floci's EC2 execution model launches Docker containers, not full public cloud VMs.",
+            "LocalCloud's EC2 execution model launches Docker containers, not full cloud virtual machines.",
             "The Docker socket must be mounted (see compose.yaml). Only instances and key pairs created in this dashboard session can be terminated or deleted here.",
-            "Connect uses SSM Run Command (non-interactive, one command at a time) or SSH to the host port Floci publishes for container port 22. SSH needs a key pair at launch and an image with OpenSSH (installed by the launch option).",
-            "The browser terminal does not work on Alpine: Floci 2.2.0 runs SSM commands with GNU `timeout --kill-after`, which BusyBox lacks. Use an Ubuntu, Debian, or Amazon Linux AMI, or SSH.",
+            "Connect uses SSM Run Command inside LocalCloud-owned containers or SSH when configured.",
+            "Use an Ubuntu or Alpine AMI supported by the native LocalCloud EC2 catalog.",
         ],
     },
     "cloudwatch": {
         "name": "Amazon CloudWatch",
         "group": "Observability",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/cloudwatch.md",
+        "docs": "/api/compatibility",
         "description": "Live metric inventory and create, write, inspect, and delete workflows for local logs.",
         "operations": [
             {"name": "ListMetrics", "validation": "passed"},
@@ -125,7 +125,7 @@ SERVICE_CATALOG = {
     "api_gateway": {
         "name": "Amazon API Gateway",
         "group": "Networking",
-        "docs": "https://github.com/floci-io/floci/blob/2.2.0/docs/services/api-gateway.md",
+        "docs": "/api/compatibility",
         "description": "REST API and HTTP API inventory from the local emulator.",
         "operations": [
             {"name": "GetRestApis", "validation": "passed"},
