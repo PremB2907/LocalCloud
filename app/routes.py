@@ -197,12 +197,12 @@ def _safe_error(error):
         status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 502)
         return {
             "code": str(detail.get("Code", "ServiceError")),
-            "message": "Floci rejected or could not complete this request.",
+            "message": "LocalCloud rejected or could not complete this request.",
         }, status
     if isinstance(error, BotoCoreError):
         return {
             "code": type(error).__name__,
-            "message": "Floci did not respond to this operation in time.",
+            "message": "LocalCloud did not respond to this operation in time.",
         }, 504
     current_app.logger.exception("Unhandled dashboard service error")
     return {"code": "InternalError", "message": "The dashboard could not complete this request."}, 500
@@ -293,7 +293,7 @@ def health():
         return jsonify({
             "connected": False,
             "endpoint": config.endpoint_url,
-            "message": "Floci is not reachable at the configured local endpoint.",
+            "message": "LocalCloud is not reachable at the configured local endpoint.",
         }), 503
 
 
@@ -775,7 +775,7 @@ def post_sqs_delete_queue():
     queue_url = payload.get("queue_url", "")
     name = payload.get("name", "")
     if not isinstance(queue_url, str) or not _safe_queue_url(queue_url):
-        return jsonify({"ok": False, "error": {"code": "InvalidQueueUrl", "message": "Queue URLs must point to the local Floci endpoint."}}), 400
+        return jsonify({"ok": False, "error": {"code": "InvalidQueueUrl", "message": "Queue URLs must point to the local LocalCloud endpoint."}}), 400
     if not isinstance(name, str) or not QUEUE_PATTERN.fullmatch(name):
         return jsonify({"ok": False, "error": {"code": "ValidationError", "message": "Enter a valid standard queue name."}}), 400
     if queue_url not in current_app.extensions["console_created_queues"]:
@@ -796,7 +796,7 @@ def post_sqs_delete_queue():
 def get_sqs_attributes():
     queue_url = request.args.get("queue_url", "")
     if not _safe_queue_url(queue_url):
-        return jsonify({"ok": False, "error": {"code": "InvalidQueueUrl", "message": "Queue URLs must point to the local Floci endpoint."}}), 400
+        return jsonify({"ok": False, "error": {"code": "InvalidQueueUrl", "message": "Queue URLs must point to the local LocalCloud endpoint."}}), 400
     try:
         return jsonify({"ok": True, "attributes": sqs.queue_attributes(_client("sqs"), queue_url)})
     except (ClientError, BotoCoreError) as error:

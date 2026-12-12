@@ -166,7 +166,7 @@ class Ec2MetricsCollector:
         if not shutil.which("docker"):
             self.last_error = "docker CLI not available"
             return None
-        container_name = f"floci-aws-ec2-{instance_id}"
+        container_name = f"lc-ec2-{instance_id}"
         try:
             result = subprocess.run(
                 ["docker", "stats", "--no-stream", "--format", "json",

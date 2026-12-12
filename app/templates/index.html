@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="LocalCloud Console — loopback-only operations dashboard for the Floci 2.2.0 local AWS emulator. Inspect and manage S3, DynamoDB, SQS, SNS, Lambda, EC2, CloudWatch, and API Gateway resources.">
+  <meta name="description" content="LocalCloud 2.0 Console — independent, loopback-only AWS-compatible cloud management console for S3, DynamoDB, SQS, SNS, Lambda, EC2, CloudWatch, IAM, KMS, Secrets Manager, and API Gateway.">
   <meta name="theme-color" content="#0f1c2e">
   <title>LocalCloud Console</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath fill=%27%230f6e8c%27 d=%27M17.5 19H7a5 5 0 1 1 1.1-9.9A6 6 0 0 1 19.4 11 4 4 0 0 1 17.5 19z%27/%3E%3C/svg%3E">
@@ -244,13 +244,13 @@
           <span class="search-kbd" aria-label="keyboard shortcut">Ctrl K</span>
         </button>
 
-        <!-- Floci connection status -->
+        <!-- LocalCloud Engine connection status -->
         <div
           id="connection-pill"
           class="connection-pill is-checking"
           role="status"
           aria-live="polite"
-          aria-label="Floci connection status"
+          aria-label="LocalCloud engine connection status"
         >
           <span class="connection-dot" aria-hidden="true"></span>
           <span id="connection-text">Checking</span>
@@ -262,7 +262,7 @@
           class="refresh-button"
           type="button"
           aria-label="Refresh current view"
-          title="Refresh (reloads data from Floci)"
+          title="Refresh (reloads data from LocalCloud)"
         >
           <svg aria-hidden="true"><use href="#icon-refresh"/></svg>
           Refresh
@@ -296,7 +296,7 @@
           <div class="skeleton-card"></div>
           <div class="skeleton-card"></div>
         </div>
-        <span>Loading live Floci inventory…</span>
+        <span>Loading live LocalCloud inventory…</span>
       </div>
     </main>
 
