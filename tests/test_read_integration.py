@@ -1,12 +1,22 @@
-import os
-
 import pytest
+
+from app import create_app
+from app.config import AppConfig
+from localcloud.engine import LocalCloudEngine
+
+
+@pytest.fixture
+def native_app(tmp_path):
+    engine = LocalCloudEngine(data_dir=tmp_path / "data", host="127.0.0.1", port=0)
+    port = engine.start(background=True)
+    flask_app = create_app({"LOCALCLOUD_ENDPOINT_URL": f"http://127.0.0.1:{port}"})
+    yield flask_app
+    engine.stop()
 
 
 @pytest.mark.integration
-@pytest.mark.skipif(os.environ.get("RUN_FLOCI_INTEGRATION") != "1", reason="set RUN_FLOCI_INTEGRATION=1 to use live Floci")
-def test_live_read_routes(app):
-    client = app.test_client()
+def test_live_read_routes(native_app):
+    client = native_app.test_client()
     health = client.get("/api/health")
     assert health.status_code == 200
     assert health.json["connected"] is True

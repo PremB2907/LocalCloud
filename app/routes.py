@@ -76,10 +76,12 @@ def _body():
 def _safe_queue_url(queue_url):
     try:
         parsed = urlsplit(queue_url or "")
+        cfg = current_app.extensions.get("floci_config")
+        expected_port = urlsplit(cfg.endpoint_url).port if cfg else 4566
         return (
             parsed.scheme == "http"
             and parsed.hostname in {"127.0.0.1", "localhost", "::1"}
-            and parsed.port == 4566
+            and parsed.port == expected_port
             and parsed.username is None
             and parsed.password is None
             and not parsed.query
@@ -278,7 +280,7 @@ def index():
 def health():
     config = current_app.extensions["floci_config"]
     try:
-        with urlopen(f"{config.endpoint_url}/_floci/health", timeout=2) as response:
+        with urlopen(f"{config.endpoint_url}/_localcloud/health", timeout=2) as response:
             payload = json.loads(response.read())
             return jsonify({
                 "connected": True,

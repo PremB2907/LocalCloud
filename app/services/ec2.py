@@ -188,8 +188,8 @@ def find_ssh_endpoint(instance_id, runner=subprocess.run):
     try:
         listed = runner(
             ["docker", "ps", "-a",
-             "--filter", "label=io.floci.service=ec2",
-             "--filter", f"label=io.floci.resource-id={instance_id}",
+             "--filter", "label=localcloud.owned=true",
+             "--filter", f"label=localcloud.instance_id={instance_id}",
              "--format", "{{.Names}}"],
             capture_output=True, text=True, timeout=3, check=False,
         )
