@@ -1,0 +1,426 @@
+% Overleaf: use pdfLaTeX + IEEEtran. No images or external diagram files required.
+% The article fallback permits compilation in minimal TeX installations.
+\newif\ifieeeclass
+\IfFileExists{IEEEtran.cls}{\ieeeclasstrue\documentclass[conference]{IEEEtran}}{\ieeeclassfalse\documentclass[10pt,twocolumn]{article}\usepackage[letterpaper,margin=0.70in,columnsep=0.25in]{geometry}}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,array,tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\definecolor{lcblue}{HTML}{1F5273}
+\definecolor{lcteal}{HTML}{20796F}
+\definecolor{lcrust}{HTML}{A45C36}
+\definecolor{lcgray}{HTML}{EDF1F4}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\title{LocalCloud: Design and Empirical Evaluation of an Independent AWS-Compatible Emulation Framework for Local Development}
+\ifieeeclass
+\author{\IEEEauthorblockN{Prem Sudesh Baraskar\IEEEauthorrefmark{1}, Raji Nair\IEEEauthorrefmark{1}, Manya Gidwani\IEEEauthorrefmark{2}}
+\IEEEauthorblockA{Department of Information Technology, Shah \& Anchor Kutchhi Engineering College (SAKEC), Mumbai, India}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Student, \IEEEauthorrefmark{2}Assistant Professor\\
+prem.baraskar24@sakec.ac.in, raji.nair24@sakec.ac.in, manyagidwani2024@gmail.com}}
+\else
+\author{Prem Sudesh Baraskar$^{1}$, Raji Nair$^{1}$, Manya Gidwani$^{2}$\\
+\small Department of Information Technology, Shah \& Anchor Kutchhi Engineering College, Mumbai, India\\
+\small $^{1}$Student; $^{2}$Assistant Professor\\
+\small prem.baraskar24@sakec.ac.in; raji.nair24@sakec.ac.in; manyagidwani2024@gmail.com}
+\date{}
+\fi
+\begin{document}
+\renewcommand{\labelitemi}{$\bullet$}
+\maketitle
+
+\begin{abstract}
+Cloud-native applications depend on interactions among managed services, making isolated unit tests insufficient for many integration failures. Local emulators can exercise these interactions without provisioning remote resources, but the presence of an API handler alone does not demonstrate behavioral fidelity. This paper presents LocalCloud 2.0, a self-hosted, independently implemented Python framework with a multi-protocol HTTP gateway, SQLite-backed service state, filesystem object storage, a leased transactional outbox, configurable identity checks, and optional container-backed compute. A frozen source artifact exposes 16 native API namespaces and 165 registered operation descriptors, all conservatively marked unverified in its compatibility registry. We evaluate a subset through actual loopback HTTP requests rather than mocks. In 1,550 timed, sequential workflow cycles, all asserted response and payload checks succeeded. Median end-to-end cycle latencies were 2.18 ms for an S3-compatible 4 KiB put/get, 2.06 ms for a DynamoDB-compatible item put/get, 3.11 ms for an SQS-compatible send/receive/delete, and 251.30 ms for EventBridge-to-SQS delivery and acknowledgement. Seven focused checks additionally exercised namespace isolation, authenticated encryption, restart persistence, lease recovery, duplicate suppression, cross-account event rejection, and unsigned-request rejection. These results establish bounded local functionality, not full AWS equivalence, multi-tenant security, or superiority over existing emulators. A matched experimental protocol against LocalStack is also provided; its LocalCloud-only validation completed 1,550 additional signed cycles, but LocalStack measurements have not yet been obtained. The artifact therefore supports reproducible comparison without asserting relative performance or provider equivalence.
+\end{abstract}
+\ifieeeclass
+\begin{IEEEkeywords}
+cloud emulation, AWS-compatible APIs, serverless testing, transactional outbox, local development, reproducibility
+\end{IEEEkeywords}
+\else
+\noindent\textbf{Keywords---}cloud emulation, AWS-compatible APIs, serverless testing, transactional outbox, local development, reproducibility
+\fi
+
+\section{Introduction}
+Cloud computing abstracts resource provisioning, elasticity, and consumption into remotely accessible services \cite{nistcloud}. Applications increasingly compose object storage, queues, databases, identity systems, and event-triggered functions through provider-specific APIs. Consequently, software that passes isolated function tests can fail when resource identities, authorization, serialization, or asynchronous delivery are introduced. AWS guidance explicitly differentiates local tests from cloud integration tests and emphasizes that deployed environments remain necessary for validating production behavior \cite{awstesting}. Remote integration environments, meanwhile, introduce provisioning dependencies, network access, administrative permissions, and potentially billable resource use.
+
+Local service emulation addresses part of this problem by accepting provider-shaped requests at a local endpoint and implementing observable service behavior. It differs from an in-process mock that substitutes a call with a prescribed response, and from a simulator that primarily models infrastructure scheduling or capacity. A stateful emulator must preserve relevant relationships across requests: an uploaded object must be retrievable, a message must remain available according to its visibility state, and an event rule must affect subsequent delivery. Merely listing supported APIs leaves these properties unresolved.
+
+The initial LocalCloud 1.x implementation was a management console backed by Floci. Version 2.0 replaces that runtime dependency with a first-party engine in the LocalCloud repository \cite{localcloud}. This work analyzes that transition as a systems artifact. Its objective is not to replicate AWS infrastructure at datacenter scale, but to support repeatable, bounded local workflows whose implementation and evidence can be examined together. The work addresses three research questions:
+\begin{itemize}
+\item \textbf{RQ1:} How can heterogeneous AWS-shaped protocols, stateful services, access-control mechanisms, and execution adapters be composed behind one independently implemented endpoint?
+\item \textbf{RQ2:} What functional behavior and sequential workflow latency are observable for selected storage, messaging, and event-delivery operations on a controlled single-host test environment?
+\item \textbf{RQ3:} Which persistence, recovery, and access-control properties can be demonstrated, and which compatibility or deployment claims remain unsupported?
+\item \textbf{RQ4:} Under a common sequential workload and documented local deployment configurations, how do LocalCloud and LocalStack differ in functional completion, median and tail latency, and measured cycle rate?
+\end{itemize}
+
+The contributions are (i) a source-grounded design of a modular emulator with native service state, (ii) an explicit separation of declared operation coverage, observed behavior, and provider equivalence, and (iii) an empirical evaluation consisting of timed HTTP workflows and targeted state/recovery checks, accompanied by a reproducible experiment script and raw observations. A fourth contribution is a shared, signed HTTP comparison harness that applies identical workloads and assertions against separate endpoints. We report the native pilot separately from the pending paired experiment. The integration of existing architectural patterns constitutes the artifact contribution; neither service virtualization nor transactional event delivery is claimed as a new invention.
+
+\section{Literature Survey and Related Work}
+\subsection{Cloud Simulation and Serverless Evaluation}
+CloudSim models cloud infrastructure, resource provisioning, and scheduling to enable repeatable experiments at potentially large simulated scales \cite{cloudsim}. LocalCloud instead targets real HTTP requests and local state transitions, not simulation of physical resource utilization or network topology. The distinction is important: a scheduler simulator may answer questions about allocation policies while an API emulator addresses whether an application and its service dependencies exchange the expected requests and responses.
+
+Serverless measurement work demonstrates why local timing should not be conflated with cloud timing. Wang \emph{et al.} measured commercial serverless systems and identified platform-dependent startup, placement, isolation, and resource-management effects \cite{wang}. Hellerstein \emph{et al.} examined gaps in early serverless abstractions, particularly for applications requiring data-centric and distributed coordination \cite{hellerstein}. SeBS provides a structured, reproducible benchmark methodology for FaaS platforms \cite{sebs}; SeBS-Flow extends this direction to workflows spanning multiple functions and supporting services \cite{sebsflow}. These studies motivate explicit workload definitions and separation between synchronous request timings and asynchronous event completion, rather than an unsupported assertion that low local latency implies cloud-equivalent performance.
+
+Lenarduzzi and Panichella's expert-based study identifies gaps between local serverless testing and deployment-dependent validation \cite{lenarduzzi}. This highlights the importance of managed dependencies and event scenarios rather than treating unit-test coverage as system-level assurance. Winzinger and Wirtz formulate criteria for assessing integration tests of serverless applications, using control- and data-flow relationships to identify omitted behavior \cite{winzinger}. This complements the present evaluation: a successful request is only one observation, whereas a completed multi-service workflow captures a dependency chain. FoundationDB's use of deterministic simulation for fault testing further motivates systematic recovery experiments \cite{foundationdb}; LocalCloud's injected stale lease is a much narrower test and is not a deterministic distributed simulator.
+
+\subsection{Existing AWS-Compatible Testing Tools}
+Moto provides Python-oriented AWS mocking as well as an HTTP server mode that can serve SDK clients outside Python \cite{moto}. LocalStack offers local AWS service emulation with container-based execution and SDK/CLI workflows \cite{localstack}. Its documented EventBridge integration supports queues as targets \cite{localstackevents}, making it a relevant baseline for the event-delivery workload in this study. AWS guidance on LocalStack recommends layered local integration and deployed-cloud validation rather than using an emulator alone to establish production behavior \cite{awslocalstack}. Floci is another local AWS emulator designed for development and testing \cite{floci}; it is the historical backend of LocalCloud 1.x, not a dependency of the evaluated 2.0 path. AWS also documents an AWS Emulator that serves a local endpoint and reports fidelity comparisons with the actual provider \cite{awsemulator}. Thus, endpoint compatibility and local execution alone are not novel.
+
+\subsection{Cloud Emulator State, Education, and Fidelity}
+Furutanpey's 2022 diploma thesis extends LocalStack with a version-control system for application state, studying persistence, distribution, collaboration, and eventual consistency of state snapshots \cite{furutanpey}. It establishes that emulator state management is itself an important systems problem. The present work instead examines normal restart persistence, transaction boundaries and delivery recovery within a single-host engine; it does not implement distributed state version control. LocalStack's current documentation describes optional snapshot-based persistence \cite{localstackpersistence}, whereas LocalCloud maintains SQLite state and filesystem objects. Both are meaningful persistence mechanisms, but they are not equivalent crash-consistency guarantees.
+
+Bogi\'cevi\'c and Milo\v{s}evi\'c describe LocalStack for hands-on cloud computing education, including AWS service deployment and infrastructure-as-code exercises \cite{bogicevic}. This directly overlaps the educational motivation of LocalCloud and precludes a claim that local cloud teaching is new. Our contribution is a source-inspectable native artifact with workload-level evidence and a test harness for a direct comparator; student learning outcomes are outside the present evaluation.
+
+The 2026 CloudEmu preprint by Bhatnagar \emph{et al.} proposes cloud-emulator synthesis from documentation with cloud-oracle testing and alignment, reporting comparative coverage and accuracy results against LocalStack \cite{cloudemu}. This approach highlights the need for systematic differential validation beyond manual implementation. It differs from our small, hand-written Python service engine and selected workload tests. Its reported superiority cannot be transferred to LocalCloud, and its preprint status should be distinguished from peer-reviewed research.
+
+\subsection{Research Gap and Baseline Selection}
+Table~\ref{tab:related} separates model-based simulation, test doubles, stateful API emulation, and cloud-referenced synthesis. The reviewed work addresses testing challenges, performance at cloud scale, persistent application state, or educational accessibility. It does not establish the behavior of the specific LocalCloud 2.0 implementation. We therefore focus on measuring selected end-to-end workflows, documenting persistence and recovery evidence, and using LocalStack as a direct baseline with matching requests. LocalStack is more mature and has a broader documented service scope; these differences motivate a workload-level comparison instead of a raw service-count ranking. A comparison between emulators can measure agreement on selected expectations, but neither emulator serves as an authoritative AWS oracle. This is a targeted narrative survey, not a systematic review or a claim that no other comparative experiments exist.
+
+\begin{table}[t]
+\caption{Qualitative positioning based on documentation and literature.}
+\label{tab:related}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}p{0.24\columnwidth}Y@{}}
+\toprule
+\textbf{System} & \textbf{Primary focus and distinction} \\
+\midrule
+CloudSim \cite{cloudsim} & Model-based simulation of infrastructure and provisioning algorithms. \\
+Moto \cite{moto} & AWS-oriented test mocks; standalone HTTP server also available. \\
+LocalStack \cite{localstack} & Local AWS emulator supporting SDK, CLI and infrastructure workflows. \\
+Floci \cite{floci} & Local AWS emulation; explicitly credited as the earlier LocalCloud backend. \\
+AWS Emulator \cite{awsemulator} & Provider-developed emulator with documented fidelity evaluation against AWS. \\
+CloudEmu \cite{cloudemu} & Automated emulator synthesis and real-cloud-oracle evaluation (preprint). \\
+LocalCloud 2.0 & Independent service implementation, shared local persistence, event outbox, and browser console; bounded empirical evidence and a matched comparison protocol. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{System Design}
+\subsection{Requirements and Threat Model}
+The architecture targets single-machine development and teaching. Requirements include endpoint redirection without replacing the SDK library; persistence across a normal engine restart; explicit selection of authenticated versus permissive operation; and cross-service workflows that modify actual local state. The host, its administrator, source code and runtime configuration are assumed trusted. Local test inputs and application code are potentially malformed. In particular, permissive mode intentionally accepts synthetic account identifiers and is not a security boundary. Strict mode is for testing a subset of identity behavior. Neither mode is represented as safe for exposing a shared service to untrusted tenants or the public Internet.
+
+\subsection{Gateway and Cross-Protocol Routing}
+Figure~\ref{fig:arch} shows the native execution path. At the default gateway port 4566, Python's threaded HTTP server parses the request into a context containing method, path, headers, query parameters, body, service, operation, account and region. Routing examines SigV4 credential scope, \code{X-Amz-Target}, query action, content type and REST path. It dispatches to registered service handlers and emits protocol-shaped successes or errors. The registry maintains distinct service/operation identifiers and rejects duplicate registration. Health and compatibility routes are separated from service operations.
+
+The Flask console, typically at port 5000, calls service adapters using Boto3 configured for the local endpoint. This provides a management view without embedding the service implementation in browser code. A script or SDK may instead access the gateway directly. The resulting dependency direction is important: request processing occurs in LocalCloud's own service modules, not a proxy to Floci or a remote AWS account. This independence denotes a runtime architecture, not a claim that every line is novel or that third-party SDKs, libraries and Docker are unnecessary.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\small, >=Latex,
+  box/.style={draw=lcblue,rounded corners=2pt,fill=lcgray,align=center,inner sep=6pt,minimum height=9mm},
+  svc/.style={box,fill=white,minimum width=35mm},
+  flow/.style={->,thick,draw=lcblue},
+  opt/.style={->,densely dashed,thick,draw=lcrust}
+]
+\node[box,minimum width=49mm] (browser) at (-4.5,3.0) {Browser console\\Flask adapters + Boto3};
+\node[box,minimum width=49mm] (sdk) at (4.5,3.0) {SDK / CLI / HTTP client\\Endpoint override};
+\node[box,minimum width=143mm,fill=lcblue!12] (edge) at (0,1.65) {Native HTTP gateway :4566\\Request context $\rightarrow$ routing $\rightarrow$ optional SigV4/IAM $\rightarrow$ registry};
+\node[svc] (identity) at (-6.0,0.1) {Identity and secrets\\STS, IAM, KMS, SM};
+\node[svc] (storage) at (-2.0,0.1) {Storage / messaging\\S3, DDB, SQS, SNS};
+\node[svc] (compute) at (2.0,0.1) {Compute / APIs\\EC2, Lambda, SSM, GW};
+\node[svc] (observe) at (6.0,0.1) {Observability / events\\Logs, metrics, Events};
+\node[box,fill=lcteal!12,minimum width=51mm] (db) at (-4.3,-1.6) {SQLite WAL + blob filesystem\\Persistent metadata and objects};
+\node[box,fill=lcteal!12,minimum width=39mm] (outbox) at (1.0,-1.6) {Outbox / worker\\Leases, retry, dedup};
+\node[box,fill=lcrust!10,minimum width=39mm] (runtime) at (6.0,-1.6) {Optional host Docker\\EC2 / Lambda runtime};
+\draw[flow] (browser.south) -- (edge.north -| browser.south);
+\draw[flow] (sdk.south) -- (edge.north -| sdk.south);
+\foreach \n in {identity,storage,compute,observe} {
+  \draw[flow] (edge.south -| \n.north) -- (\n.north);
+}
+\draw[flow] (identity.south) -- (db.north -| identity.south);
+\draw[flow] (storage.south) -- (db.north -| storage.south);
+\draw[flow] (compute.south) -- ++(0,-.17) -| (db.east);
+\draw[flow] (observe.south) -- ++(0,-.43) -| (outbox.north);
+\draw[flow] (outbox.west) -- (db.east);
+\draw[opt] (compute.east) -- ++(.15,0) |- (runtime.west);
+\end{tikzpicture}
+\caption{LocalCloud 2.0 architecture derived from the source. Solid edges depict local request or state paths; the dashed runtime path requires accessible host Docker. GW covers API Gateway REST and HTTP APIs; SM denotes Secrets Manager.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Persistent State and Namespace Boundaries}
+The storage manager initializes SQLite tables, enables write-ahead logging (WAL), foreign keys and per-thread connections. SQLite WAL allows concurrent readers and a writer, but is a same-host mechanism, not replicated cloud storage \cite{sqlitewal}. The transaction manager uses savepoints for nested operations; an inner rollback can preserve earlier outer work. Most service tables are keyed by account, region and resource identity, although resource scopes differ, e.g., bucket identity is account-scoped. Consequently, the schema does not by itself establish complete tenant isolation.
+
+S3-compatible object data is kept in filesystem blobs, with corresponding metadata in SQLite. Object paths undergo traversal/symlink checks, and replacement uses temporary-file/rename mechanics. These properties reduce exposure to partial writes and path confusion. Database transactions do not make the filesystem and SQLite jointly atomic under arbitrary process or power failures. DynamoDB-compatible tables store serialized typed attributes and key structures; SQS-compatible queues maintain message payloads, receipt handles and visibility times. SNS publishes to local SQS subscriptions via native service calls. The shared state plane permits operations across services without a separate distributed database.
+
+\subsection{Service Breadth and Compatibility Evidence}
+Table~\ref{tab:inventory} reports the actual registry inventory read from \code{\_localcloud/compatibility}. The 165 descriptors span six declared protocol categories: AWS Query (31), EC2 Query (31), REST-JSON (31), REST-XML (9), AWS JSON 1.0 (17), and AWS JSON 1.1 (46). These are metadata categories rather than measured parser coverage; in particular, CloudWatch handles both query and JSON requests. The registry status of every descriptor in the frozen artifact is \emph{Implemented but unverified}. Keeping the registry conservative is appropriate until operation-specific test evidence can be attached.
+
+\begin{table}[t]
+\caption{Native registry inventory; counts are descriptors, not verified AWS-equivalent operations.}
+\label{tab:inventory}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l r Y@{}}
+\toprule
+\textbf{Namespace} & \textbf{Count} & \textbf{Representative scope} \\
+\midrule
+STS & 3 & Identity, temporary sessions \\
+IAM & 14 & Users, roles, access keys, policies \\
+S3 & 9 & Bucket and object lifecycle \\
+DynamoDB & 8 & Tables, items, scans \\
+SQS & 9 & Queues, messages, visibility \\
+SNS & 8 & Topics, subscriptions, publish \\
+Logs & 7 & Groups, streams, events \\
+EC2 & 31 & Instances, keys, VPC/EBS metadata \\
+Lambda & 11 & Functions, invocation, policies \\
+SSM & 9 & Parameters and commands \\
+Monitoring & 6 & Metrics, statistics, alarms \\
+API Gateway & 9 & REST APIs and deployment \\
+API Gateway v2 & 11 & HTTP APIs, routes, stages \\
+KMS & 8 & Key lifecycle, cryptography \\
+Secrets Manager & 7 & Secret version lifecycle \\
+EventBridge & 15 & Rules, targets, event routing \\
+\midrule
+\textbf{Total} & \textbf{165} & \textbf{16 namespaces} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+We distinguish three levels of evidence for an operation $o$:
+\begin{equation}
+ E(o)=(d_o, b_o, f_o), \qquad d_o,b_o,f_o\in\{0,1\},
+\label{eq:evidence}
+\end{equation}
+where $d_o$ denotes a registry declaration, $b_o$ denotes an observed behavior under a documented test case, and $f_o$ denotes a differential match against a defined AWS reference case. A descriptor count is $\sum_o d_o$; it must not be substituted for a fidelity count $\sum_o f_o$. Even $b_o=1$ would establish a particular case rather than all valid parameter combinations. Here the inventory establishes $d_o$ for 165 descriptors; the experiments provide a subset of $b_o$ observations and do not estimate $f_o$.
+
+\subsection{Event Delivery and Failure Recovery}
+The EventBridge-compatible service matches event entries against enabled rules and inserts target records into a SQLite outbox. Recording the request-derived event and delivering it separately follows the transactional outbox pattern, which addresses dual-write inconsistency but requires consideration of duplicate delivery \cite{outbox}. An event worker polls every 250 ms, claims at most ten eligible records and assigns a worker identifier and a 30 s lease. In the examined configuration, failed delivery is retried up to three total attempts with exponential delays of 0.5 s and 1 s before terminal dead-letter status. Lease expiry makes a claimed record eligible for recovery. A delivery identifier is checked against a deduplication table; local SQS insertion and deduplication can participate in the same SQLite transaction.
+
+Figure~\ref{fig:outbox} summarizes the state machine. Delivery is intended to be at-least-once; deduplication is tested for the local database-backed SQS path. It does not imply globally exactly-once processing, particularly for Lambda side effects outside SQLite. An internal dead-letter state is also not equivalent to a configured AWS dead-letter queue.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,>=Latex,st/.style={draw=lcblue,rounded corners=2pt,align=center,fill=lcgray,minimum width=19mm,minimum height=7mm},a/.style={->,thick,draw=lcblue}]
+\node[st] (p) at (0,1.6) {PENDING};
+\node[st] (c) at (0,0.2) {CLAIMED};
+\node[st,fill=lcteal!15] (d) at (0,-1.5) {DELIVERED};
+\node[st,fill=lcrust!10] (r) at (3.05,0.2) {RETRY\\SCHEDULED};
+\node[st,fill=lcrust!10] (f) at (3.05,-1.5) {DEAD LETTER};
+\draw[a] (p) -- node[left]{claim} (c);
+\draw[a] (c) -- node[left,align=right]{delivery +\\dedup record} (d);
+\draw[a] (c) -- node[above,font=\tiny]{retryable} (r);
+\draw[a] (r.north) |- node[pos=.2,right]{due} (p.east);
+\draw[a] (c.south east) -- node[below,sloped,font=\tiny]{limit reached} (f.north west);
+\draw[a,dashed] (c.west) to[out=180,in=125,looseness=5] node[left]{expired lease} (c.north west);
+\end{tikzpicture}
+\caption{Outbox states and recovery transitions. The implementation reclaims expired claims without a separate persisted pending transition.}
+\label{fig:outbox}
+\end{figure}
+
+\subsection{Identity, Cryptography, and Execution}
+SigV4 verification reconstructs a canonical request and derives a scoped HMAC-SHA256 signing key, consistent in intent with the AWS signing procedure \cite{sigv4}. In strict mode, credential lookup, timestamp checking, signature comparison, principal resolution, and IAM policy evaluation precede service dispatch. STS session tokens and expiry are checked for temporary credentials. The implemented policy evaluation is partial: for example, the gateway supplies a wildcard resource argument, not full resource-specific authorization. Strict mode must therefore not be described as equivalent to AWS IAM, and permissive mode is intended only for trusted local development.
+
+KMS uses AES-256-GCM with random 96-bit nonces and encryption context as authenticated associated data. Secret values are encrypted using the local KMS implementation. Key material is wrapped by a locally stored master key; protection is conditional on filesystem access control and retention of that key. This is software cryptography, not provider-managed hardware protection.
+
+EC2 can orchestrate host containers and otherwise simulates instance metadata; VPC and EBS operations in the EC2 namespace model resource relationships rather than a real virtual network or block device. Lambda has a restricted Docker provider that uses a non-root user, read-only root filesystem and code mount, dropped capabilities, disabled networking, CPU/memory/process limits, bounded captured output and timeout cleanup. A trusted-subprocess mode exists for explicitly trusted code and is not a sandbox. Container security guidance recognizes that containers share host-kernel risk \cite{nistcontainer}; Firecracker illustrates a different microVM isolation approach for public serverless infrastructure \cite{firecracker}. LocalCloud's container provider does not reproduce that boundary. The management console can also collect local Docker metrics; these are distinct from native AWS operational telemetry.
+
+\section{Experimental Methodology}
+\subsection{Artifact and Environment}
+The analyzed input is the supplied source-only LocalCloud 2.0 archive, fingerprinted in the reproducibility note. Registry data were obtained from the engine over HTTP, and execution used the original source without modifying it. The independent experiment is deliberately lightweight: Python's standard-library HTTP client communicates with a background native engine on an ephemeral loopback port, with fresh temporary storage and a synthetic account identity. No requests target real AWS. Python 3.12.16, SQLite 3.55.0 and cryptography 50.0.0 were used on a Linux x86-64 execution environment exposing nine logical CPUs (AMD EPYC 9V74 model). The test is not a measurement of the authors' personal Ubuntu workstation. Boto3, Flask, pytest and Docker were unavailable in the experiment environment; dependency installation was unsuccessful. The full SDK/console suite and runtime isolation tests were consequently not independently rerun.
+
+The package records source inventory, environment details, check outcomes and all timing observations in a machine-readable JSON file. The experiment uses the local engine's default permissive mode for timed paths, thereby excluding strict signature-verification overhead and SDK marshalling overhead. One additional strict-mode engine is used for the unsigned-request check. Each request opens a new HTTP connection; this includes loopback connection creation but avoids persistent-connection artifacts and is not an estimate of SDK connection-pool performance.
+
+\subsection{Workloads and Metrics}
+Table~\ref{tab:workloads} defines four non-concurrent workflows. The first three have ten untimed warm-up cycles each, then five rounds of one hundred timed cycles per workload. The rounds repeat the same 100 keys, so later storage cycles include overwrites rather than unrestricted growth. Event delivery has three warm-up cycles and fifty timed cycles, with one in-flight event at a time, 10 ms sleeps between unsuccessful queue polls, and a 5 s observation deadline. Setup (bucket, table, queue and rule creation) is excluded. Each measured operation asserts its expected HTTP status and workflow payload, and every queue message is deleted after receive.
+
+\begin{table}[t]
+\caption{Experimental workload definition.}
+\label{tab:workloads}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l r Y@{}}
+\toprule
+\textbf{Workflow} & $n$ & \textbf{Timed cycle and validation} \\
+\midrule
+S3 &500& PUT 4,096 B, GET and assert exact bytes. \\
+DynamoDB &500& PutItem, GetItem and assert typed item (1,024-character data field). \\
+SQS &500& SendMessage, ReceiveMessage and DeleteMessage; verify 1,024-character prefix plus cycle index. \\
+EventBridge $\to$ SQS &50& PutEvents, poll queue, assert event detail, delete message. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For each cycle $i$, latency in milliseconds is
+\begin{equation}
+ L_i = 10^3 (t_i^{\mathrm{end}}-t_i^{\mathrm{start}}),
+\end{equation}
+using a monotonic high-resolution clock in seconds (the implementation records nanoseconds before conversion). The median is the conventional sample median; the 95th and 99th percentiles use the nearest-rank rule,
+\begin{equation}
+ Q_p=L_{(\lceil pn\rceil)},\quad p\in\{0.95,0.99\}.
+\end{equation}
+The sequential cycle rate is $R=1000n/\sum_i L_i$ in cycles/s. It excludes setup and inter-workload time and must not be interpreted as saturated throughput. A cycle is successful only when all its assertions complete within the applicable request/observation limits. We report the individual sample totals rather than statistical significance against an absent competing system.
+
+\subsection{Focused Functional and Recovery Checks}
+After the timing tests the harness executes synthetic checks for (i) inability to read an object under a different permissive-mode account namespace, (ii) KMS decryption with matching context and rejection with nonmatching context, (iii) absence of the synthetic secret's plaintext in the stored secret value column, (iv) S3, DynamoDB and secret retrieval after stopping and reconstructing the engine using the same data directory, (v) recovery of an artificially expired outbox claim and suppression of a replay with the same delivery identifier, (vi) cross-account event target rejection after three attempts with forced retry eligibility, and (vii) rejection of an unsigned request by a strict gateway. The lease test injects stale metadata rather than crashing a process; the retry test accelerates eligibility by updating the controlled test database. These probes test state-machine invariants without making claims about arbitrary failure schedules.
+
+\subsection{Matched LocalStack Comparison Protocol (RQ4)}
+A separate comparison harness uses one standard-library HTTP client for both engines. Only loopback endpoints are accepted. Both receive validly formed header-based SigV4 requests using synthetic credentials in the same region, with a new connection for each request, no SDK retries and identical payload assertions. The intended deployment profiles are the native LocalCloud Python engine in permissive mode and a separately licensed LocalStack Docker image, with its exact digest, version, plan, persistence configuration and host environment recorded. Snapshot persistence should be enabled where supported; it is not equivalent to SQLite WAL. Differences between native and containerized deployment are part of the tested profiles, not isolated implementation effects.
+
+Five paired blocks alternate which emulator runs first. Each target receives 100 timed cycles per block for S3, DynamoDB and SQS and ten event-delivery cycles (1,550 per target), with ten warm-up cycles per synchronous workload and three for events per block. Every block creates fresh resources, and cleanup only targets those resources. The DynamoDB read explicitly requests consistent reads. The standard queue is tested with a single immediate receive in the synchronous workflow; the asynchronous path polls at 10 ms intervals for at most five seconds after a successful publish, including acknowledgement. The event queue is configured with a rule-specific resource policy, and the harness obtains its ARN from the queue API. Missing-object, missing-item and post-acknowledgement empty-queue probes are recorded separately. Setup failures produce not-run counts; attempted cycles retain explicit pass/fail status and elapsed time. Successful-cycle latency quantiles and block medians are reported with the denominator, failures and not-run cases. This protocol measures paired local deployment behavior, not cloud fidelity, saturation throughput or cold-start performance.
+
+\section{Results}
+\subsection{Workflow Functionality and Latency (RQ2)}
+All 1,550 timed cycles completed with the intended payload and status assertions. The counts are 500/500 for each synchronous workload and 50/50 for asynchronous delivery, conditional on this workload and environment. This is an observed cycle-completion ratio of 100\%, not an operation-level AWS compatibility percentage. Table~\ref{tab:results} gives the measured latency and derived rate. Figure~\ref{fig:latency} presents the median and tail values using a logarithmic axis to retain visibility for both fast local storage paths and the polling-driven event path.
+
+\begin{table*}[t]
+\caption{Measured end-to-end cycle latency and sequential cycle rate (permissive mode, one client, loopback HTTP).}
+\label{tab:results}
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Workflow} & \textbf{Successful/Timed} & \textbf{Median (ms)} & \textbf{P95 (ms)} & \textbf{P99 (ms)} & \textbf{Cycles/s} \\
+\midrule
+S3 PUT + GET & 500/500 & 2.18 & 4.81 & 6.46 & 399.02 \\
+DynamoDB PutItem + GetItem & 500/500 & 2.06 & 4.47 & 6.75 & 412.34 \\
+SQS send + receive + delete & 500/500 & 3.11 & 6.48 & 10.37 & 277.50 \\
+EventBridge $\to$ SQS receive + delete & 50/50 & 251.30 & 261.41 & 262.27 & 3.98 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+
+\begin{scope}[font=\scriptsize]
+\foreach \v in {1,2,5,10,20,50,100,200,400}{
+  \pgfmathsetmacro{\xx}{1.87*ln(\v)/ln(10)}
+  \draw[gray!20] (\xx,0.2) -- (\xx,3.1);
+  \draw[gray!80] (\xx,0.2) -- (\xx,0.12);
+  \node[below,font=\tiny] at (\xx,0.12) {\v};
+}
+\draw[gray!80] (0,0.2) -- (4.87,0.2);
+\foreach \yy/\lab/\med/\qhigh/\qtail in {
+  2.8/S3/2.18/4.81/6.46,
+  2.05/DynamoDB/2.06/4.47/6.75,
+  1.3/SQS/3.11/6.48/10.37,
+  0.55/{Event to SQS}/251.30/261.41/262.27}{
+  \node[left,align=right] at (-0.1,\yy) {\lab};
+  \pgfmathsetmacro{\xm}{1.87*ln(\med)/ln(10)}
+  \pgfmathsetmacro{\xp}{1.87*ln(\qhigh)/ln(10)}
+  \pgfmathsetmacro{\xt}{1.87*ln(\qtail)/ln(10)}
+  \draw[gray!45] (\xm,\yy) -- (\xt,\yy);
+  \fill[lcblue] (\xm,\yy) circle (2.2pt);
+  \fill[lcteal] (\xp,\yy+0.12) ++(-0.045,-0.045) rectangle ++(0.09,0.09);
+  \fill[lcrust] (\xt,\yy-0.16) -- ++(-0.06,-0.09) -- ++(0.12,0) -- cycle;
+}
+\node at (2.44,-0.33) {Cycle latency (ms; log scale)};
+\fill[lcblue] (0.32,-0.76) circle (2.2pt);
+\node[right] at (0.41,-0.76) {Median};
+\fill[lcteal] (2.03,-0.80) rectangle ++(0.09,0.09);
+\node[right] at (2.19,-0.76) {P95};
+\fill[lcrust] (3.59,-0.70) -- ++(-0.06,-0.09) -- ++(0.12,0) -- cycle;
+\node[right] at (3.72,-0.76) {P99};
+\end{scope}
+
+\end{tikzpicture}
+\caption{Measured median and tail latency of four workflow cycles. Vertical offsets of tail markers are for visibility only; the values are in Table~\ref{tab:results}.}
+\label{fig:latency}
+\end{figure}
+
+The median of the DynamoDB item round trip was approximately 2.06 ms, compared with 2.18 ms for the 4 KiB S3 object round trip. Both paths use SQLite metadata operations, although S3 includes the blob filesystem. The small difference should not be attributed to storage architecture alone: payload formats differ, no isolation of individual costs was conducted, and the timing distributions overlap. SQS requires three request/response exchanges while S3 and DynamoDB require two; its median of 3.11 ms and P99 of 10.37 ms reflect the complete three-operation cycle, not a per-request latency penalty.
+
+Across the five 100-cycle rounds, the range of round medians was 2.09--2.37 ms for S3, 1.98--2.09 ms for DynamoDB, and 2.97--3.37 ms for SQS. These ranges describe within-run variation and are not confidence intervals across independent hosts.
+
+The event workflow has a substantially higher median (251.30 ms). The value is consistent with the 250 ms worker polling interval and the sequential one-event-at-a-time workload. The observed completion includes dispatch, polling and acknowledgement, so it can be much larger than the event acceptance response. The experiment neither measures burst throughput nor establishes a fixed event-delivery delay. For the fifty event samples, the nearest-rank P99 is the maximum observed cycle and should not be treated as a stable estimate of a production tail. This distinction also prevents a misleading claim that all emulated functions complete within a few milliseconds.
+
+\subsection{Persistence, Recovery and Access-Control (RQ3)}
+All seven focused assertions achieved their stated outcome (Table~\ref{tab:checks}). The S3 account test verifies one namespace separation behavior in permissive mode, not a security proof. Successful cryptographic decryption required the matching context, while an altered context produced an error. Inspection of the stored test secret value found no literal plaintext; the test does not inspect process memory, backups, logs or all persistent fields. Normal restart retained three kinds of resource data using the same data directory and KMS master key. The lease experiment established that an expired claimed record could be delivered and that reprocessing did not create a second queue entry in this scenario. Cross-account targeting reached the internal dead-letter state, and the strict gateway returned HTTP 403 to an unsigned storage request.
+
+\begin{table}[t]
+\caption{Focused behavioral probes (one executed scenario each).}
+\label{tab:checks}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Y >{\raggedright\arraybackslash}p{0.29\columnwidth}@{}}
+\toprule
+\textbf{Probe} & \textbf{Observed result} \\
+\midrule
+S3 read with another synthetic account & HTTP 404 \\
+KMS matching vs. wrong encryption context & Round trip; error 400 \\
+Secrets Manager stored value & Plaintext absent \\
+Stop and recreate engine with same storage & 3/3 data types retrieved \\
+Expired claim and replay of delivery identifier & Delivered; one queue entry \\
+Cross-account event target; retry eligibility forced & Dead-letter after retries \\
+Strict-mode unsigned request & HTTP 403 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Architecture and Independence (RQ1)}
+Execution of the fresh engine exposed all 16 registered namespaces and exercised the measured services without Floci, LocalStack, Moto, or remote AWS participating. The requirements, engine imports, and deployment composition describe the first-party native backend. Historical attribution in the README preserves the earlier Floci-based console lineage. This source-level and runtime observation supports dependency independence for the exercised paths; it does not establish comprehensive implementation provenance or an absence of all third-party dependencies.
+
+The project's development history reports a full regression result of 123 passing tests with no failures or skips, including migrated console tests, and an eight-workflow demonstration. These figures are historical developer-reported results, not measurements produced by the independent harness. Some intermediate documentation reports earlier suite sizes. We distinguish them from the 1,550 independently executed cycles and seven targeted checks rather than adding them together as one test count.
+
+\subsection{Comparison Harness Validation and Pending Baseline (RQ4)}
+The full comparison harness was executed against the native LocalCloud engine alone on the research execution environment. All 1,550 signed timed cycles completed successfully (500 per synchronous workflow, 50 event cycles); all twenty negative or empty-state checks passed and no resource cleanup error was recorded. Table~\ref{tab:comparison} reports these native-only measurements as a harness validation, separate from the original unsigned study. The environment lacks Docker, so LocalStack could not be launched; no paired run was obtained. Consequently, no comparative speedup, significance, or superiority result can be calculated. The final head-to-head table must be based on a fresh run of both profiles on the same host with the same harness, not a combination of this pilot and independently obtained competitor numbers.
+
+\begin{table*}[t]
+\caption{Signed comparison-harness pilot: LocalCloud-only observations; LocalStack baseline not executed. All latency values in ms.}
+\label{tab:comparison}
+\centering\small
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+\textbf{Workflow} & \textbf{LC pass/timed} & \textbf{LC median} & \textbf{LC P95} & \textbf{LC P99} & \textbf{LocalStack} \\
+\midrule
+S3 & 500/500 & 2.53 & 8.04 & 14.97 & Not run \\
+DynamoDB & 500/500 & 2.36 & 6.34 & 8.31 & Not run \\
+SQS & 500/500 & 3.54 & 8.33 & 13.37 & Not run \\
+EventBridge $\to$ SQS & 50/50 & 250.48 & 258.14 & 264.45 & Not run \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Discussion}
+\subsection{What the Results Establish}
+A central outcome is that a small stateful service engine can exercise meaningful dependency relationships without using the original external emulator. Its gateway coordinates heterogeneous protocol representations, while a common persistence and outbox mechanism permits storage, messaging and event behavior to be observed from an ordinary HTTP client. The timings illustrate the separation between short synchronous operations and asynchronous completion, and the injected lease/replay checks demonstrate how targeted state transitions can be inspected. This makes LocalCloud useful as a teaching and experimentation artifact for cloud API semantics, transactions and messaging, especially when paired with source inspection.
+
+However, the native-only measurements and harness validation do not demonstrate that LocalCloud is faster than Floci, LocalStack, Moto, AWS Emulator or actual AWS. The planned paired experiment addresses a limited part of that comparison by holding workload and client behavior constant; the LocalStack arm remains unexecuted. It does not establish that a local test passing guarantees cloud deployment success. The experiments use small repeated objects and items, a serial workload, a default permissive configuration and a single machine. Cloud abstraction hides regional networks, quotas, replication, distributed consistency and managed identity infrastructure, which are not replicated by the experiment. The distinction between coverage, behavior and fidelity in Eq.~\eqref{eq:evidence} is therefore essential for interpreting the artifact.
+
+\subsection{Source-Level Limitations}
+Inspection exposes several concrete constraints as well as opportunities for improvement:
+\begin{itemize}
+\item \textbf{Protocol and authorization fidelity:} the signature verifier implements a subset of header-based SigV4; presigned URLs and comprehensive IAM resource/condition semantics are not established. Health routes are accessible without service authorization. Strict authorization is available through the engine constructor, but the supplied module entrypoint does not pass through the documented authentication-mode environment variable. The default application should remain loopback-bound.
+\item \textbf{Runtime availability:} EC2 may report simulated running state without an actual container. Docker-side lifecycle errors and state reconciliation need stronger explicit handling. The shipped Compose specification uses a slim Python image without Docker CLI or runtime broker, so it does not itself establish working container-backed compute. Lambda's restricted mode depends on a correctly configured host Docker runtime; it was not tested in this evaluation.
+\item \textbf{Event security and durability:} cross-account/region target checks and local deduplication do not exhaust authorization requirements. The EventBridge worker's Lambda invocation path does not pass a service principal to the invocation policy check, whereas API Gateway paths supply caller information. Leases alone do not prove correctness for competing workers, slow external side effects or failures spanning external execution and a database commit.
+\item \textbf{Storage fidelity:} SQLite transactions and normal restart persistence differ from fault tolerance of a replicated cloud service. S3 filesystem-plus-database consistency under sudden power loss, broader DynamoDB queries, SQS FIFO guarantees, advanced networking, EBS data-plane semantics and other provider behaviors demand additional verification.
+\item \textbf{User-facing and external behavior:} the console's SMTP mechanism, live browser UX, external delivery, Docker compute and advanced CloudWatch behavior were not independently assessed here. Simulated metrics and local resource representations must remain distinguishable from genuine AWS resources.
+\end{itemize}
+
+These constraints motivate positioning LocalCloud as a development emulator, not as an alternative production cloud provider. Running arbitrary functions on a privileged host or exposing the permissive endpoint would exceed the declared trust model. The appropriate practice is to use synthetic inputs and local credentials, isolate the runtime, and verify actual deployment in a separately controlled cloud environment \cite{awstesting,nistcontainer}.
+
+\subsection{Threats to Validity}
+\textbf{Internal validity:} measurements include client-side JSON serialization, thread scheduling, connection establishment, response parsing and end-to-end assertions. The environment's storage medium and competing execution load were not controlled beyond a fresh temporary database. The sequential tests reuse keys and may benefit from filesystem and SQLite caches; no separate cold-read series is included. Observed tail values from repeated cycles are not independent observations across machines.
+
+\textbf{Construct validity:} registry inventory is a measure of declared breadth, not a count of successful compatibility cases. Workflow completion demonstrates chosen case semantics, not correctness over all inputs. The measured cycle rate is not maximum request throughput, and the event timing includes polling and delete acknowledgement rather than worker-only delivery latency. The stale-lease probe alters internal metadata, so it establishes a recovery path rather than resilience to actual process termination or machine failure.
+
+\textbf{External validity:} there is one execution environment, one workload configuration and one version of the source. No AWS or competitor oracle was used. No generalization to concurrent users, real production traffic, other SDK languages, large data sizes or container isolation is justified. The absence of SDK and Docker dependencies prevented independent execution of substantial portions of the original test suite.
+
+\subsection{Toward Differential and Comparative Evaluation}
+The immediate next step is executing the matched LocalStack protocol and reporting results for both targets, with image identity and failures retained. A broader subsequent step is a versioned case manifest spanning positive, negative, pagination, lifecycle, authorization and cross-service tests. For a fixed case set $\mathcal{T}$ run against the emulator and an authorized AWS reference environment, define
+\begin{equation}
+ F=\frac{\sum_{t\in\mathcal{T}}\mathbf{1}[N(y_t^{LC})=N(y_t^{AWS})]}{|\mathcal{T}|},
+\end{equation}
+where $N(\cdot)$ normalizes only documented nondeterministic values (e.g., generated IDs and timestamps) while preserving status, error classification and observable state. Unsupported, failed and unexecuted cases should be reported separately. The denominator must be frozen before execution; selecting only successful cases would bias the fidelity estimate. A common case set can also be applied to Floci, Moto, LocalStack and AWS Emulator, with version, plan, configuration and supported protocol behavior recorded.
+
+Performance evaluation should fix payload sizes, client reuse, concurrency, credential/signature mode, runtime image, database or persistence configuration and host resources across alternatives. The matched harness uses five alternating paired blocks, not five independent process starts. Subsequent independent process starts, warm-up and cold-start separation, intervals for run-level summary statistics, and error-rate reporting would support stronger inference. A recovery study should inject genuine process interruption at recorded phases, vary lease lengths and message volume, then compare duplicate and lost delivery counts. These experiments are proposed, not reported as completed.
+
+\section{Conclusion}
+LocalCloud 2.0 demonstrates an independently implemented local AWS-compatible engine that evolved from a Floci-backed console to first-party protocol routing, service handlers, persistence and execution adapters. Its registry exposes 165 declared operations in 16 namespaces. In an independent source-based experiment, selected object, item and queue workflows completed 1,500 timed cycles, and fifty asynchronous EventBridge-to-SQS cycles completed successfully; seven additional probes verified narrow persistence, encryption, account-boundary and event-recovery behaviors. The additional signed comparison harness completed 1,550 native-only cycles and twenty focused probes, but its LocalStack baseline remains pending. The evaluation illustrates both the promise and the scope of local emulation: useful stateful integration tests can run against an ordinary local endpoint, while distributed-system fidelity, strong tenant isolation, comprehensive SDK compatibility and production performance remain unproven. Separating declared breadth from reproducible evidence helps make the artifact a credible platform for subsequent differential evaluation and cloud computing education.
+
+\section*{Data and Code Availability}
+The implementation is associated with the LocalCloud repository at \url{https://github.com/PremB2907/LocalCloud}. The exact evaluated source was supplied as a version 2.0 archive with SHA-256 fingerprint
+\begin{center}
+\footnotesize\texttt{7ffa9a516dde41385f3e877366f229bef}\\
+\texttt{74de2c76c29db5fe1673f22d0514423}
+\end{center}
+(the two lines constitute one digest). The accompanying \code{evidence/experiment.py} and \code{evidence/results.json} contain the workload procedure, environment metadata, raw cycle timings, and focused-check results. The additional \code{compare\_localcloud\_localstack.py} and \code{localcloud\_only\_results.json} contain the matched protocol and actual native-only pilot; the latter is not comparative evidence. No personally identifying participant data or real cloud credentials were needed. The source archive should be preserved or deposited with the final manuscript to permit exact replication; the repository's moving default branch alone is insufficient for a frozen artifact.
+
+% Authors should review contributions, funding, competing interests, and
+% any AI-use declaration against factual circumstances and venue policy.
+\ifieeeclass\IEEEtriggeratref{11}\fi
+\input{references}
+\end{document}
